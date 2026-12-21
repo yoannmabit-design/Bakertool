@@ -363,18 +363,40 @@ const CLE_VU    = "yfb-admin-avenir-vu";
 const ORDRE_CATEGORIES = ["Viennoiseries", "Pains"];
 const CATEGORIE_DEFAUT = "Autres";
 
-/* Catalogue produits, chargé une fois : le panier ne porte que le code, la
-   catégorie se lit sur la fiche produit. Elle suit donc si tu la changes. */
+/* Catalogue produits, chargé une fois : le panier ne porte que le code.
+   La catégorie se lit dans l'ERP (recettes/fiches), la seule source :
+   boutique_produits n'en garde qu'une copie, rafraîchie seulement quand on
+   enregistre boutique-admin, et cette copie périmée classait des pains et
+   des viennoiseries dans « Autres ». boutique_produits ne sert plus ici que
+   pour le nom affiché et pour les codes absents de l'ERP. */
 const PRODUITS = new Map();
 
 async function chargerProduits() {
   try {
-    const s = await getDocs(collection(db, "boutique_produits"));
-    s.forEach(d => {
+    const [fiches, publies] = await Promise.all([
+      getDoc(doc(db, "recettes", "fiches")),
+      getDocs(collection(db, "boutique_produits"))
+    ]);
+
+    publies.forEach(d => {
       const p = d.data();
       PRODUITS.set(p.code || d.id, {
         nom: p.nom || d.id,
-        categorie: p.categorie || p.rayon || CATEGORIE_DEFAUT
+        categorie: p.categorie || CATEGORIE_DEFAUT
+      });
+    });
+
+    // L'ERP passe en dernier : sa catégorie l'emporte sur la copie.
+    const donnees = fiches.exists() ? fiches.data() : {};
+    const items = donnees.items || donnees.fiches || [];
+    items.forEach(it => {
+      const code = (it.id || "").trim();
+      const categorie = it.categorie || it.category;
+      if (!code || !categorie) return;
+      const deja = PRODUITS.get(code);
+      PRODUITS.set(code, {
+        nom: deja?.nom || it.nom || it.produit || it.name || code,
+        categorie
       });
     });
   } catch (e) {
