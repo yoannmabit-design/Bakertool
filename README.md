@@ -76,7 +76,7 @@ C'est ici que se passe le travail quotidien de suivi de production.
 ### Clients
 
 - Fiche par client, indexée par téléphone.
-- **"Importer depuis les commandes"** : crée ou met à jour les fiches à partir des commandes, et relie à un compte celles dont le numéro de téléphone correspond.
+- **"Recalculer les statistiques"** : crée ou met à jour les fiches à partir des commandes, et relie à un compte celles dont le numéro de téléphone correspond.
 - **"Groupes tarifaires"** : ajoute ou retire un groupe de la liste. Le groupe d'un client et sa remise se règlent dans Crédit (ci-dessous).
 
 ### Crédit
@@ -104,7 +104,7 @@ C'est ici que se passe le travail quotidien de suivi de production.
 Il n'apparaît que pour un produit en `mode_stock: "limite"` (réglé dans Boutique). Le pain n'en a jamais.
 
 **Le groupe tarifaire d'un client ne s'applique pas à sa commande.**
-Vérifiez qu'il a bien un compte (pas juste une fiche client) — le tarif de groupe vit sur le compte, pas sur la fiche client. Si son numéro de téléphone manque sur le compte, demandez-lui de l'ajouter dans « My account » sur la boutique, puis relancez "Importer depuis les commandes" dans Clients.
+Vérifiez qu'il a bien un compte (pas juste une fiche client) — le tarif de groupe vit sur le compte, pas sur la fiche client. Si son numéro de téléphone manque sur le compte, demandez-lui de l'ajouter dans « My account » sur la boutique, puis relancez "Recalculer les statistiques" dans Clients.
 
 **Un produit affiche un stock qui ne correspond pas à ce que j'ai en réalité.**
 Le stock est partagé entre trois écrans (Boutique, Commandes admin, ERP) — un seul chiffre, jamais désynchronisé entre eux. Si le chiffre est faux, corrigez-le directement dans Boutique-admin (saisie du chiffre exact), plutôt que de chercher à comprendre quel écran "a raison".
