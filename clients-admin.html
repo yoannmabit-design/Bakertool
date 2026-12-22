@@ -1253,6 +1253,12 @@ function carte(c) {
         <div style="margin-top:6px;display:flex;align-items:center;gap:9px;flex-wrap:wrap">
           <button class="mineur c-chercher" type="button">Chercher sur la carte</button>
           <span class="chiffre c-chercher-etat"></span>
+        </div>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+          <input type="text" class="c-coller" style="flex:1;min-width:220px"
+                 placeholder="Coller depuis Maps : « 14.5996, 121.0124 » ou un lien">
+          <button class="mineur c-coller-ok" type="button">Poser</button>
+          <span class="chiffre c-coller-etat"></span>
         </div></div>
       <div style="margin-top:13px">
         <label>Point de livraison <span class="c-maps-etat" style="opacity:.75"></span></label>
@@ -1703,6 +1709,44 @@ function carte(c) {
       // Nominatim n'accepte qu'une requête par seconde : le bouton attend.
       setTimeout(() => { btnChercher.disabled = false; }, 1100);
     }
+  };
+
+  /* ----- Coller des coordonnées -----
+     Certains quartiers denses (Santa Mesa, les intérieurs de barangay) sont
+     introuvables par Nominatim et illisibles sur la carte : on repère le
+     bâtiment dans Google Maps, clic droit, et on colle ici.
+
+     Contrairement à l'ancien champ « Lien Google Maps » supprimé en
+     septembre, taper ou coller ici n'écrit RIEN : seul le bouton pose le
+     point. Un collage malheureux ou un texte illisible laisse donc le point
+     existant intact — c'est exactement l'accident qui avait effacé les
+     coordonnées de toutes les fiches. */
+  const champColler = d.querySelector(".c-coller");
+  const btnColler   = d.querySelector(".c-coller-ok");
+  const etatColler  = d.querySelector(".c-coller-etat");
+
+  const poserDepuisTexte = () => {
+    const r = extraireCoordonnees(champColler.value);
+    if (r.etat === "ok") {
+      el._monterCarte();
+      poserPoint(r.lat, r.lng, true);
+      champColler.value = "";
+      etatColler.style.color = "var(--ok)";
+      etatColler.textContent = "Point posé — vérifiez sur la carte.";
+      return;
+    }
+    etatColler.style.color = "var(--alerte)";
+    etatColler.textContent =
+      r.etat === "court"     ? "Lien court : ouvrez-le dans Maps, puis copiez l'adresse de la barre du navigateur."
+    : r.etat === "hors_zone" ? "Point hors de Metro Manila (" + r.lat + ", " + r.lng + ") — rien n'a été changé."
+    : r.etat === "vide"      ? "Collez d'abord des coordonnées ou un lien Maps."
+    :                          "Coordonnées introuvables dans ce texte — rien n'a été changé.";
+  };
+
+  btnColler.onclick = poserDepuisTexte;
+  // Entrée vaut le bouton : le geste naturel après un collage.
+  champColler.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); poserDepuisTexte(); }
   };
 
   /* Confirmation en deux temps plutôt qu'une fenêtre système : à 6h du matin
