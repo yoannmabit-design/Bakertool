@@ -381,6 +381,28 @@ function compteDe(c) {
    Les liens courts (maps.app.goo.gl) ne contiennent pas les coordonnées : il
    faudrait les déplier côté serveur. On les refuse explicitement plutôt que
    d'enregistrer un point faux. */
+/* Coller depuis Maps sur un téléphone donne rarement le format attendu :
+   « 14,600436; 121,015460 » (virgule décimale, point-virgule séparateur)
+   est ce que produit un Android configuré en français ou en philippin.
+   On prend donc les deux nombres quels que soient les séparateurs, plutôt
+   que d'imposer une mise en forme à saisir au doigt.
+   Les liens Maps restent traités par extraireCoordonnees : leurs points
+   décimaux sont toujours des points. */
+function coordsSouples(texte) {
+  const t = String(texte || "");
+  if (/https?:|maps\.|\//i.test(t)) return null;   // une URL : pas pour ici
+  const nombres = t.match(/-?\d+[.,]\d+/g);
+  // Exactement deux : au-delà, impossible de savoir lesquels sont lat/lng.
+  if (!nombres || nombres.length !== 2) return null;
+  const lat = parseFloat(nombres[0].replace(",", "."));
+  const lng = parseFloat(nombres[1].replace(",", "."));
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  if (lat < 13 || lat > 16 || lng < 120 || lng > 122) {
+    return { etat: "hors_zone", lat, lng };
+  }
+  return { etat: "ok", lat, lng };
+}
+
 function extraireCoordonnees(texte) {
   const t = (texte || "").trim();
   if (!t) return { etat: "vide" };
@@ -1256,7 +1278,7 @@ function carte(c) {
         </div>
         <div style="margin-top:6px;display:flex;align-items:center;gap:9px;flex-wrap:wrap">
           <input type="text" class="c-coller" style="flex:1;min-width:220px"
-                 placeholder="Coller depuis Maps : « 14.5996, 121.0124 » ou un lien">
+                 placeholder="Coller depuis Maps : coordonnées ou lien">
           <button class="mineur c-coller-ok" type="button">Poser</button>
           <span class="chiffre c-coller-etat"></span>
         </div></div>
@@ -1726,7 +1748,8 @@ function carte(c) {
   const etatColler  = d.querySelector(".c-coller-etat");
 
   const poserDepuisTexte = () => {
-    const r = extraireCoordonnees(champColler.value);
+    const r = coordsSouples(champColler.value)
+           || extraireCoordonnees(champColler.value);
     if (r.etat === "ok") {
       el._monterCarte();
       poserPoint(r.lat, r.lng, true);
