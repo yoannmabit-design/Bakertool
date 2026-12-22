@@ -2267,9 +2267,17 @@ function trierPourToutes(liste) {
 // cette date sort du calcul et l'ERP bascule tout seul sur la suivante —
 // c'est le geste de faire avancer une commande qui déclenche le
 // changement de jour, pas l'heure qu'il est.
+//
+// Les dates passées sont écartées. Sans ce filtre, une commande confirmée
+// jamais terminée — une absence, une maladie, un oubli — ancrait l'ERP sur
+// son jour pour toujours : il n'existe aucun geste qui fasse avancer le
+// temps, seulement des gestes sur les commandes. Ces commandes restent
+// visibles dans « À traiter », groupées sous leur jour passé.
 function prochaineLivraison() {
+  const aujourdhui = iso(new Date());
   const dates = commandes
-    .filter(c => c.statut === "confirmee" && c.date_retrait)
+    .filter(c => c.statut === "confirmee" && c.date_retrait
+                 && c.date_retrait >= aujourdhui)
     .map(c => c.date_retrait);
   if (dates.length) return dates.sort()[0];
 
