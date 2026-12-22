@@ -1,6 +1,6 @@
 # Mode d'emploi — Yoann's French Bakery
 
-Ce document explique comment utiliser les trois outils au quotidien. Il ne couvre pas le fonctionnement interne (voir *documentation-technique.md* pour ça) — seulement ce qu'il faut faire, cliquer, et pourquoi.
+Ce document explique comment utiliser les trois outils au quotidien. Il ne couvre pas le fonctionnement interne — seulement ce qu'il faut faire, cliquer, et pourquoi. Les règles techniques sont dans le `CLAUDE.md` de chaque dépôt.
 
 ---
 
@@ -43,18 +43,19 @@ Si un message dit que votre compte n'a pas accès : ce n'est pas un bug, c'est l
 C'est ici que se passe le travail quotidien de suivi de production.
 
 - **Recherche** en haut : filtre les cartes affichées par nom ou code — ne touche jamais aux totaux financiers, qui restent toujours calculés sur la journée entière.
-- Chaque carte : quantité "Boutique" (commandes en ligne), compteur "Ajouts" (+/-) pour ce que vous ajoutez à la main.
-- **Pour un produit "limité"** (croissants, viennoiseries — pas le pain) : une ligne de stock apparaît, avec deux boutons :
-  - **➕ Fabrication** : quand une fournée sort du four, indiquez la quantité produite. Le stock visible par les clients augmente aussitôt.
-  - **🛒 Sortie marché** : la veille du marché, indiquez ce que vous emportez vendre sur place. Le stock diminue d'autant.
-  - Ces deux actions nécessitent d'être connecté en admin (voir plus haut).
-- **"✅ Confirmer la production du jour"** : à faire une fois par jour. Déduit les ingrédients bruts nécessaires du stock de matières premières, enregistre l'historique (CA, marge). **Ne touche pas** au stock des produits finis — c'est le rôle des deux boutons ci-dessus, à cliquer séparément, au moment où la fournée est réellement sortie.
+- Chaque carte : quantité "Boutique" (commandes en ligne), compteur "Ajouts" (+/-) pour ce que vous ajoutez à la main, et le stock si le produit est "limité" (affichage seul).
+- **📦 Mouvements de stock** : un seul panneau pour tous les produits "limités" (croissants, viennoiseries — pas le pain).
+  - **➕ Fabrication** : la quantité sortie du four. Le stock visible par les clients augmente, et les ingrédients sont déduits.
+  - **🛒 Sortie marché** : ce que vous emportez vendre sur place. Le stock diminue, et la quantité s'ajoute aux "Ajouts".
+  - Remplissez les cases, puis validez une fois : un récapitulatif s'affiche avant l'enregistrement. Il faut être connecté en admin.
 
 ### Onglet Recettes (façonnage et pesées)
 
-- La grille "Commandes boutique" en haut montre, pour chaque pain, ce qu'il y a à façonner.
-- **"⚖️ Pesées faites"** : figez la pesée une fois le pain pesé. Après ce clic, la grille bascule et n'affiche plus que le **tardif** (ce qui est arrivé après la pesée, en plus) — case rouge s'il y a du tardif à façonner, grise sinon.
-- La case "Ajouts" reste utilisable pour ajouter manuellement une quantité, y compris après la pesée (verrouillée seulement quand pertinent).
+- La grille "Commandes boutique" en haut montre, pour chaque pain, ce qui est commandé pour la prochaine livraison.
+- **Ajouts** : ce que vous produisez en plus. À saisir avant la pesée : ils se figent avec elle.
+- **"⚖️ Pâte pesée — déduire ses ingrédients"** : à cliquer une fois la pesée faite. Ce qui arrive ensuite s'affiche à part, dans **Tardif**. "Reprendre les pesées" annule ce geste.
+- **"🌾 Pâte tardive faite"** : déduit les ingrédients du tardif.
+- **"✅ Clôturer la journée"** (en bas) : une fois par jour. Enregistre l'historique (CA, marge) et remet à zéro les ajouts, le tardif et les pesées. **Ne déduit aucun ingrédient** : c'est déjà fait à la pesée, au tardif et à la fabrication.
 
 ---
 
@@ -62,7 +63,7 @@ C'est ici que se passe le travail quotidien de suivi de production.
 
 ### Commandes
 
-- Liste filtrable par statut (À traiter / Impayées / Toutes) et par recherche libre.
+- Liste filtrable par statut (**Nouvelles** / À traiter / Impayées / Toutes) et par recherche libre. Le compteur rouge indique les commandes pas encore confirmées.
 - **Modifier une commande** : ouvre un panneau avec le panier, permet d'ajouter/retirer des articles, changer la date — le prix se recalcule automatiquement (même règle que la boutique).
 - **➕ Nouvelle commande** : pour un client au téléphone ou en personne.
   1. Tapez son téléphone — si un compte existe, son nom/adresse se pré-remplissent, sa remise de groupe s'applique, et un champ code promo apparaît.
@@ -75,19 +76,20 @@ C'est ici que se passe le travail quotidien de suivi de production.
 ### Clients
 
 - Fiche par client, indexée par téléphone.
-- **"Reconstituer les téléphones manquants sur les comptes"** (bouton en haut) : à utiliser une fois pour rattraper les comptes clients qui n'ont jamais eu de téléphone enregistré (voir documentation technique, §9). Affiche un aperçu avant d'écrire quoi que ce soit — vérifiez la liste, puis confirmez.
-- Le **groupe tarifaire** ne se règle plus depuis cette page (voir Crédit ci-dessous).
+- **"Importer depuis les commandes"** : crée ou met à jour les fiches à partir des commandes, et relie à un compte celles dont le numéro de téléphone correspond.
+- **"Groupes tarifaires"** : ajoute ou retire un groupe de la liste. Le groupe d'un client et sa remise se règlent dans Crédit (ci-dessous).
 
 ### Crédit
 
 - Liste des comptes clients.
-- **Groupe tarifaire** : menu déroulant (Reseller / Bulk order / Aucun) — directement modifiable ici, avec la remise associée. Cliquez "Appliquer" pour enregistrer les deux ensemble.
+- **Groupe tarifaire** : menu déroulant (la liste vient de la page Clients), avec la remise associée. Cliquez "Appliquer" pour enregistrer les deux ensemble.
 - **"Appliquer à tout le groupe"** : réapplique le même taux de remise à tous les comptes déjà dans ce groupe.
 
 ### Boutique
 
 - Catalogue : prix, publication, **mode de stock**.
 - **`mode_stock`** : "Illimité" pour le pain (pas de stock, capacité de production uniquement) ; "Limité" pour tout ce qui a un stock réel (croissants, viennoiseries). Le champ "Stock" n'apparaît que pour les produits en mode limité.
+- **Menu du marché** (en haut des paramètres) : la page ouverte par le QR code et la puce NFC du stand. Avant chaque marché, décochez ce que vous n'avez pas apporté : le produit reste affiché, grisé, avec « Not today ». Chaque case s'enregistre aussitôt. Vous pouvez y ajouter des produits vendus au stand seulement (nom et description en anglais).
 - Codes promo : création, portée par rayon, dates de validité, limite d'usage par client (automatique, pas besoin d'y penser).
 
 ### Abonnements
@@ -98,11 +100,11 @@ C'est ici que se passe le travail quotidien de suivi de production.
 
 ## Foire aux questions
 
-**J'ai cliqué "Fabrication" mais je ne vois pas les boutons.**
-Ils n'apparaissent que pour un produit en `mode_stock: "limite"` (réglé dans Boutique). Le pain n'en a jamais.
+**Je ne trouve pas un produit dans "Mouvements de stock".**
+Il n'apparaît que pour un produit en `mode_stock: "limite"` (réglé dans Boutique). Le pain n'en a jamais.
 
 **Le groupe tarifaire d'un client ne s'applique pas à sa commande.**
-Vérifiez qu'il a bien un compte (pas juste une fiche client) — le tarif de groupe vit sur le compte, pas sur la fiche client. Si son téléphone n'était pas encore rattaché, utilisez le bouton de reconstitution dans Clients.
+Vérifiez qu'il a bien un compte (pas juste une fiche client) — le tarif de groupe vit sur le compte, pas sur la fiche client. Si son numéro de téléphone manque sur le compte, demandez-lui de l'ajouter dans « My account » sur la boutique, puis relancez "Importer depuis les commandes" dans Clients.
 
 **Un produit affiche un stock qui ne correspond pas à ce que j'ai en réalité.**
 Le stock est partagé entre trois écrans (Boutique, Commandes admin, ERP) — un seul chiffre, jamais désynchronisé entre eux. Si le chiffre est faux, corrigez-le directement dans Boutique-admin (saisie du chiffre exact), plutôt que de chercher à comprendre quel écran "a raison".
