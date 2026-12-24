@@ -70,7 +70,7 @@
   }
   .carte p.aide{margin:0 0 16px;font-size:15px;color:var(--encre-doux)}
   label{display:block;font-size:14.5px;color:var(--encre-doux);margin-bottom:5px}
-  input[type=text],input[type=number],textarea,select{
+  input[type=text],input[type=number],input[type=date],textarea,select{
     width:100%;padding:10px 11px;border:1px solid var(--trait);
     border-radius:var(--r);background:#fff;font:inherit;font-size:17px;color:var(--encre);
   }
@@ -334,6 +334,49 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- Lu par index.html de la boutique : parametres/boutique → mise_en_avant -->
+      <div class="carte">
+        <h2>Produit à l'honneur</h2>
+        <p class="aide">Un produit affiché en grand en haut de la boutique, avec son bouton de commande : nouveauté, durée limitée, précommande. Il reste aussi à sa place dans son rayon. S'enregistre avec le bouton du bas de page.</p>
+        <label class="bascule" style="margin-bottom:6px">
+          <input type="checkbox" id="vedetteActif"> Afficher sur la boutique
+        </label>
+        <p class="etat" id="vedetteEtat" role="status" style="margin:0 0 14px"></p>
+        <div class="grille">
+          <div>
+            <label for="vedetteProduit">Produit</label>
+            <select id="vedetteProduit"></select>
+          </div>
+          <div>
+            <label for="vedetteGenre">Type d'annonce</label>
+            <!-- La valeur est le texte lu par le client, d'où l'anglais. -->
+            <select id="vedetteGenre">
+              <option value="NEW">Nouveauté — « NEW »</option>
+              <option value="Limited time">Durée limitée — « Limited time »</option>
+              <option value="Pre-order">Précommande — « Pre-order »</option>
+              <option value="Featured">À l'honneur — « Featured »</option>
+            </select>
+          </div>
+          <div>
+            <label for="vedetteDebut">Afficher à partir du <span style="opacity:.7">(facultatif)</span></label>
+            <input type="date" id="vedetteDebut">
+          </div>
+          <div>
+            <label for="vedetteFin">Jusqu'au, inclus <span style="opacity:.7">(facultatif)</span></label>
+            <input type="date" id="vedetteFin">
+          </div>
+        </div>
+        <div style="margin-top:14px">
+          <label for="vedetteTexte">Texte, en anglais <span style="opacity:.7">(vide = description du produit)</span></label>
+          <textarea id="vedetteTexte" placeholder="I only bake it in January. Ready for delivery from January 6."></textarea>
+        </div>
+        <p class="aide" style="margin:10px 0 0">
+          Pour une durée limitée ou une précommande, la date de fin est montrée
+          au client (« Until… », « Order by… »). Passé cette date, l'annonce
+          disparaît seule, mais le produit reste en vente dans son rayon.
+        </p>
       </div>
 
       <div class="carte">
@@ -781,7 +824,7 @@ function ouvrir(onglet) {
   $("barreEnregistrer").hidden = (onglet === "codes");
   // Un produit publié ou changé de rayon dans l'autre onglet doit apparaître
   // dans la carte du marché sans recharger la page.
-  if (onglet === "params") afficherMarche();
+  if (onglet === "params") { afficherMarche(); remplirVedette(); }
   majLibellePlis();
 }
 $("ongletParams").onclick   = () => ouvrir("params");
@@ -993,8 +1036,9 @@ JOURS.forEach((j, i) => {
 async function chargerTout() {
   await Promise.all([chargerParametres(), chargerProduits()]);
   // La carte du marché a besoin des deux : la liste des produits et l'état
-  // enregistré du stand.
+  // enregistré du stand. Le produit à l'honneur aussi.
   afficherMarche();
+  remplirVedette();
 }
 
 async function chargerParametres() {
@@ -1034,6 +1078,14 @@ async function chargerParametres() {
   $("vacancesActif").checked  = !!vac.actif;
   $("vacancesMessage").value  = vac.message || "";
   $("vacancesImage").value    = vac.image || "";
+
+  const ved = d.mise_en_avant || {};
+  $("vedetteActif").checked = !!ved.actif;
+  $("vedetteGenre").value   = ved.genre || "NEW";
+  $("vedetteDebut").value   = ved.debut || "";
+  $("vedetteFin").value     = ved.fin || "";
+  $("vedetteTexte").value   = ved.texte || "";
+  vedetteCode = ved.produit || "";   // la liste se remplit après les produits
 
   const pay = d.paiement || {};
   const g = pay.gcash  || { nom: pay.gcash_nom, numero: pay.gcash_numero };
@@ -1409,6 +1461,16 @@ function etat(texte, type = "") {
 }
 
 $("btnEnregistrer").onclick = async () => {
+  // Vérifié avant toute écriture : une annonce incomplète ne s'afficherait
+  // pas, sans que rien ne le signale.
+  const refus = erreurVedette();
+  if (refus) {
+    ouvrir("params");
+    deplierPour($("vedetteProduit")).scrollIntoView({ block: "start" });
+    etat("Rien n'est enregistré. " + refus, "err");
+    return;
+  }
+
   $("btnEnregistrer").disabled = true;
   etat("Enregistrement…");
 
@@ -1445,6 +1507,16 @@ $("btnEnregistrer").onclick = async () => {
         actif: $("vacancesActif").checked,
         message: $("vacancesMessage").value.trim(),
         image: $("vacancesImage").value.trim()
+      },
+      // Produit affiché en grand en haut de la vitrine. Dates « 2026-12-25 »,
+      // jours de Manille, vides = pas de borne.
+      mise_en_avant: {
+        actif: $("vedetteActif").checked,
+        produit: vedetteCode,
+        genre: $("vedetteGenre").value,
+        texte: $("vedetteTexte").value.trim(),
+        debut: $("vedetteDebut").value,
+        fin: $("vedetteFin").value
       },
       paiement: {
         gcash: {
@@ -1519,6 +1591,61 @@ $("btnEnregistrer").onclick = async () => {
     $("btnEnregistrer").disabled = false;
   }
 };
+
+/* ============================================================
+   8 a. PRODUIT À L'HONNEUR
+   ============================================================ */
+// Retenu à part de la liste déroulante : elle est redessinée à chaque retour
+// sur l'onglet, le choix ne doit pas se perdre.
+let vedetteCode = "";
+
+function remplirVedette() {
+  const sel = $("vedetteProduit");
+  sel.innerHTML = '<option value="">Choisir un produit…</option>';
+  produits.filter(p => p.publie)
+    .sort((a, b) => a.nom.localeCompare(b.nom))
+    .forEach(p => sel.add(new Option(p.nom, p.id)));
+  // Produit choisi puis retiré de la vente : on le montre tel quel plutôt que
+  // de vider le choix en silence.
+  if (vedetteCode && !produits.some(p => p.publie && p.id === vedetteCode))
+    sel.add(new Option(vedetteCode + " (plus en vente)", vedetteCode));
+  sel.value = vedetteCode;
+  majEtatVedette();
+}
+
+function erreurVedette() {
+  if (!$("vedetteActif").checked) return "";
+  if (!vedetteCode) return "Produit à l'honneur : choisissez un produit.";
+  const d = $("vedetteDebut").value, f = $("vedetteFin").value;
+  if (d && f && f < d) return "Produit à l'honneur : la date de fin est avant le début.";
+  return "";
+}
+
+// Dit ce que le client verra. Mêmes règles que produitVedette() dans
+// index.html de la boutique : si l'une change, changer l'autre.
+function majEtatVedette() {
+  const e = $("vedetteEtat");
+  const dire = (texte, type = "") => { e.textContent = texte; e.className = "etat " + type; };
+  if (!$("vedetteActif").checked) return dire("Rien n'est affiché.");
+  const erreur = erreurVedette();
+  if (erreur) return dire(erreur, "err");
+  const p = produits.find(x => x.id === vedetteCode);
+  if (!p || !p.publie) return dire("Masqué : ce produit n'est plus en vente.", "err");
+  if (!p.disponible || (p.mode_stock === "limite" && !(Number(p.stock) > 0)))
+    return dire("Masqué : ce produit est épuisé ou indisponible.", "err");
+  if ($("vacancesActif").checked) return dire("Masqué : la boutique est fermée (mode vacances).", "err");
+  const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const d = $("vedetteDebut").value, f = $("vedetteFin").value;
+  const fr = (x) => x.split("-").reverse().join("/");
+  if (f && jour > f) return dire("Terminé depuis le " + fr(f) + ".", "err");
+  if (d && jour < d) return dire("Programmé : visible à partir du " + fr(d) + ".", "ok");
+  dire("Visible" + (f ? " jusqu'au " + fr(f) + " inclus" : "") + ", une fois enregistré.", "ok");
+}
+
+$("vedetteProduit").onchange = (e) => { vedetteCode = e.target.value; majEtatVedette(); };
+["vedetteActif", "vedetteDebut", "vedetteFin", "vacancesActif"].forEach(id =>
+  $(id).addEventListener("change", majEtatVedette));
 
 /* ============================================================
    8 bis. MENU DU MARCHÉ
