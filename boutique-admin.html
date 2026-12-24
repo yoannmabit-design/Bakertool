@@ -1026,7 +1026,6 @@ async function chargerTout() {
   // enregistré du stand. Le produit à l'honneur aussi.
   afficherMarche();
   remplirVedette();
-  await restaurerFiches();
 }
 
 /* Heure limite de commande. La base garde un nombre d'heures
@@ -1252,76 +1251,6 @@ async function chargerProduits() {
     console.error(e);
     $("listeProduits").innerHTML =
       '<div class="vide">Les produits n\'ont pas pu être chargés. Vérifiez les règles Firestore.</div>';
-  }
-}
-
-/* ============================================================
-   6 bis. RESTAURATION DES FICHES DU 19 DÉCEMBRE 2026
-   Décocher « Publier » supprimait alors la fiche ; la recocher la recréait
-   vide. Les valeurs d'avant viennent de l'historique Firestore, copiées dans
-   fiches-19-decembre.json. Une fois les fiches rétablies, ce bloc et ce
-   fichier peuvent être supprimés.
-
-   Ne remplit que ce qui est vide ou retombé à sa valeur de départ : un prix
-   ou un texte ressaisi depuis est gardé.
-   ============================================================ */
-function champsARetablir(actuel, avant) {
-  const c = {};
-  if (!(Number(actuel.prix_vente) > 0)) c.prix_vente = avant.prix_vente;
-  ["description_client", "notice", "photo_url", "ruban"].forEach(k => {
-    if (!actuel[k] && avant[k]) c[k] = avant[k];
-  });
-  if (!actuel.capacite_jour && avant.capacite_jour) c.capacite_jour = avant.capacite_jour;
-  if (actuel.rayon === "Other" && avant.rayon !== "Other") c.rayon = avant.rayon;
-  if (actuel.abonnement !== false && avant.abonnement === false) c.abonnement = false;
-  if (actuel.mode_stock === "illimite" && avant.mode_stock === "limite") {
-    c.mode_stock = "limite";
-    c.stock = avant.stock;
-  }
-  return c;
-}
-
-/* Tourne seule à l'ouverture de la page, après le chargement des fiches.
-   Une fois tout rétabli, elle ne trouve plus rien à faire. */
-async function restaurerFiches() {
-  let copie;
-  try {
-    copie = await (await fetch("fiches-19-decembre.json")).json();
-  } catch (e) { return; }      // fichier retiré : plus rien à rétablir
-
-  // Une fiche encore sans prix ou sans texte est à rétablir ; les autres
-  // champs suivent en même temps.
-  const lire = (id) => produits.find(p => p.id === id)?.enBase;
-  const abimees = Object.keys(copie.abimees).filter(id => {
-    const f = lire(id);
-    return f && (!(f.prix_vente > 0) || (!f.description_client && copie.abimees[id].description_client));
-  });
-  const disparues = Object.keys(copie.disparues).filter(id =>
-    produits.some(p => p.id === id) && !lire(id));
-  if (!abimees.length && !disparues.length) return;
-
-  // Rien ne doit être enregistré à la main pendant ce temps.
-  $("btnEnregistrer").disabled = true;
-  etat("Restauration des fiches…");
-  try {
-    for (const id of [...abimees, ...disparues]) {
-      const ref = doc(db, "boutique_produits", id);
-      // Relu sur le serveur juste avant d'écrire : la page peut dater.
-      await runTransaction(db, async (t) => {
-        const s = await t.get(ref);
-        if (copie.abimees[id] && s.exists())
-          t.set(ref, champsARetablir(s.data(), copie.abimees[id]), { merge: true });
-        else if (copie.disparues[id] && !s.exists())
-          t.set(ref, { ...copie.disparues[id], visible: false });   // masquée
-      });
-    }
-    await chargerProduits();
-    etat((abimees.length + disparues.length) + " fiches rétablies.", "ok");
-  } catch (e) {
-    console.error(e);
-    etat("La restauration s'est arrêtée. Rechargez la page pour la reprendre.", "err");
-  } finally {
-    $("btnEnregistrer").disabled = false;
   }
 }
 
