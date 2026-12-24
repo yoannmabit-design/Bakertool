@@ -536,7 +536,6 @@
       <div class="carte">
         <h2>Produits en vente</h2>
         <p class="aide">Cochez ce qui doit apparaître dans la boutique. Décocher masque le produit sans rien effacer : prix, description et réglages reviennent quand vous le recochez. Les fiches techniques et les coûts de revient restent privés — seuls les champs ci-dessous sont publiés.</p>
-        <div id="restauration"></div>
         <div id="sansCode"></div>
         <div id="orphelins"></div>
         <input type="text" class="recherche" id="recherche" placeholder="Rechercher un produit…">
@@ -1027,6 +1026,7 @@ async function chargerTout() {
   // enregistré du stand. Le produit à l'honneur aussi.
   afficherMarche();
   remplirVedette();
+  await restaurerFiches();
 }
 
 /* Heure limite de commande. La base garde un nombre d'heures
@@ -1248,7 +1248,6 @@ async function chargerProduits() {
       return;
     }
     afficherProduits();
-    proposerRestauration();
   } catch (e) {
     console.error(e);
     $("listeProduits").innerHTML =
@@ -1282,13 +1281,13 @@ function champsARetablir(actuel, avant) {
   return c;
 }
 
-async function proposerRestauration() {
-  const zone = $("restauration");
-  zone.innerHTML = "";
+/* Tourne seule à l'ouverture de la page, après le chargement des fiches.
+   Une fois tout rétabli, elle ne trouve plus rien à faire. */
+async function restaurerFiches() {
   let copie;
   try {
     copie = await (await fetch("fiches-19-decembre.json")).json();
-  } catch (e) { return; }      // fichier retiré : plus rien à proposer
+  } catch (e) { return; }      // fichier retiré : plus rien à rétablir
 
   // Une fiche encore sans prix ou sans texte est à rétablir ; les autres
   // champs suivent en même temps.
@@ -1301,45 +1300,29 @@ async function proposerRestauration() {
     produits.some(p => p.id === id) && !lire(id));
   if (!abimees.length && !disparues.length) return;
 
-  const noms = (ids) => ids.map(id => produits.find(p => p.id === id).nom.trim()).join(", ");
-  const bloc = document.createElement("div");
-  bloc.className = "alerte";
-  const titre = document.createElement("b");
-  titre.textContent = "Des fiches ont été vidées. Leurs anciennes valeurs peuvent être remises.";
-  const texte = document.createElement("p");
-  texte.style.cssText = "margin:0 0 10px;white-space:pre-line";
-  texte.textContent =
-    (abimees.length ? "À compléter : " + noms(abimees) + ".\n" : "") +
-    (disparues.length ? "À remettre, masquées de la boutique : " + noms(disparues) + ".\n" : "") +
-    "Ce que vous avez déjà ressaisi est gardé.";
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = "Rétablir les fiches";
-  b.onclick = async () => {
-    b.disabled = true;
-    etat("Restauration…");
-    try {
-      for (const id of [...abimees, ...disparues]) {
-        const ref = doc(db, "boutique_produits", id);
-        // Relu sur le serveur juste avant d'écrire : la page peut dater.
-        await runTransaction(db, async (t) => {
-          const s = await t.get(ref);
-          if (copie.abimees[id] && s.exists())
-            t.set(ref, champsARetablir(s.data(), copie.abimees[id]), { merge: true });
-          else if (copie.disparues[id] && !s.exists())
-            t.set(ref, { ...copie.disparues[id], visible: false });
-        });
-      }
-      await chargerProduits();
-      etat("Fiches rétablies. Vérifiez les stocks : ils datent du 19 décembre.", "ok");
-    } catch (e) {
-      console.error(e);
-      b.disabled = false;
-      etat("La restauration s'est arrêtée. Vérifiez la connexion, puis recommencez.", "err");
+  // Rien ne doit être enregistré à la main pendant ce temps.
+  $("btnEnregistrer").disabled = true;
+  etat("Restauration des fiches…");
+  try {
+    for (const id of [...abimees, ...disparues]) {
+      const ref = doc(db, "boutique_produits", id);
+      // Relu sur le serveur juste avant d'écrire : la page peut dater.
+      await runTransaction(db, async (t) => {
+        const s = await t.get(ref);
+        if (copie.abimees[id] && s.exists())
+          t.set(ref, champsARetablir(s.data(), copie.abimees[id]), { merge: true });
+        else if (copie.disparues[id] && !s.exists())
+          t.set(ref, { ...copie.disparues[id], visible: false });   // masquée
+      });
     }
-  };
-  bloc.append(titre, texte, b);
-  zone.appendChild(bloc);
+    await chargerProduits();
+    etat((abimees.length + disparues.length) + " fiches rétablies.", "ok");
+  } catch (e) {
+    console.error(e);
+    etat("La restauration s'est arrêtée. Rechargez la page pour la reprendre.", "err");
+  } finally {
+    $("btnEnregistrer").disabled = false;
+  }
 }
 
 /* ============================================================
