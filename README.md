@@ -87,6 +87,7 @@ C'est ici que se passe le travail quotidien de suivi de production.
 
 ### Boutique
 
+- Décocher « Publier » masque le produit sans effacer sa fiche ; le recocher la remet telle quelle.
 - Catalogue : prix, publication, **mode de stock**.
 - **`mode_stock`** : "Illimité" pour le pain (pas de stock, capacité de production uniquement) ; "Limité" pour tout ce qui a un stock réel (croissants, viennoiseries). Le champ "Stock" n'apparaît que pour les produits en mode limité.
 - **Menu du marché** (en haut des paramètres) : la page ouverte par le QR code et la puce NFC du stand. Avant chaque marché, décochez ce que vous n'avez pas apporté : le produit reste affiché, grisé, avec « Not today ». Chaque case s'enregistre aussitôt. Vous pouvez y ajouter des produits vendus au stand seulement (nom et description en anglais).

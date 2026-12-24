@@ -535,7 +535,8 @@
     <section id="vueProduits" hidden>
       <div class="carte">
         <h2>Produits en vente</h2>
-        <p class="aide">Cochez ce qui doit apparaître dans la boutique. Les fiches techniques et les coûts de revient restent privés — seuls les champs ci-dessous sont publiés.</p>
+        <p class="aide">Cochez ce qui doit apparaître dans la boutique. Décocher masque le produit sans rien effacer : prix, description et réglages reviennent quand vous le recochez. Les fiches techniques et les coûts de revient restent privés — seuls les champs ci-dessous sont publiés.</p>
+        <div id="restauration"></div>
         <div id="sansCode"></div>
         <div id="orphelins"></div>
         <input type="text" class="recherche" id="recherche" placeholder="Rechercher un produit…">
@@ -1136,6 +1137,40 @@ function identifiant(nom) {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+/* Les champs d'une fiche, tels qu'écrits dans boutique_produits. */
+function champsFiche(p) {
+  return {
+    code: p.id,
+    nom: p.nom,
+    categorie: p.categorie,
+    rayon: p.rayon,
+    // Libellé affiché sur la photo en vitrine. Vide = aucun ruban.
+    ruban: p.ruban || "",
+    prix_vente: Number(p.prix) || 0,
+    description_client: p.description.trim(),
+    photo_url: p.photo.trim(),
+    // Notice de mise en œuvre, lue par la vitrine et la confirmation.
+    notice: p.notice.trim(),
+    disponible: p.disponible,
+    abonnement: p.abonnement,
+    mode_stock: p.mode_stock,
+    stock: p.mode_stock === "limite" ? Number(p.stock) || 0 : null,
+    // Plafond de production par jour de cuisson. 0 = pas de limite.
+    capacite_jour: Number(p.capacite_jour) || 0,
+    // Vide = tous les jours ouverts. Trié pour rester lisible en base.
+    jours_dispo: [...(p.jours_dispo || [])].sort((a, b) => a - b),
+    visible: p.publie
+  };
+}
+
+// Les seuls champs modifiés depuis le chargement.
+function champsModifies(p) {
+  const champs = champsFiche(p);
+  if (!p.enBase) return champs;
+  return Object.fromEntries(Object.entries(champs)
+    .filter(([cle, v]) => JSON.stringify(v) !== JSON.stringify(p.enBase[cle])));
+}
+
 async function chargerProduits() {
   try {
     const [fiches, publies] = await Promise.all([
@@ -1166,11 +1201,12 @@ async function chargerProduits() {
       const ancien = ancienParNom[identifiant(nom)];
       const p = dejaPublies[id] || ancien || {};
       const dejaSousCode = !!dejaPublies[id];
-      produits.push({
+      const fiche = {
         id,
         nom,
         categorie: it.categorie || it.category || "Sans catégorie",
-        publie: dejaSousCode || !!ancien,
+        // Une fiche décochée reste en base avec visible:false.
+        publie: (dejaSousCode || !!ancien) && p.visible !== false,
         prix: p.prix_vente ?? it.prixVente ?? it.prix ?? 0,
         description: p.description_client || "",
         photo: p.photo_url || "",
@@ -1191,12 +1227,16 @@ async function chargerProduits() {
            Même convention que les jours des options de livraison (0 = lundi),
            pour qu'il n'y ait qu'une façon de lire un jour dans la boutique. */
         jours_dispo: Array.isArray(p.jours_dispo) ? p.jours_dispo : []
-      });
+      };
+      // Ce qui était en base au chargement : l'enregistrement n'écrit que ce
+      // qui en diffère. null = pas encore de fiche sous ce code.
+      fiche.enBase = dejaSousCode ? champsFiche(fiche) : null;
+      produits.push(fiche);
     });
 
     // Un produit renommé laisse derrière lui son ancien document publié.
     orphelins = Object.entries(dejaPublies)
-      .filter(([id]) => !produits.some(p => p.id === id))
+      .filter(([id, d]) => d.visible !== false && !produits.some(p => p.id === id))
       .map(([id, d]) => ({ id, nom: d.nom || id }));
 
     produits.sort((a, b) =>
@@ -1208,11 +1248,98 @@ async function chargerProduits() {
       return;
     }
     afficherProduits();
+    proposerRestauration();
   } catch (e) {
     console.error(e);
     $("listeProduits").innerHTML =
       '<div class="vide">Les produits n\'ont pas pu être chargés. Vérifiez les règles Firestore.</div>';
   }
+}
+
+/* ============================================================
+   6 bis. RESTAURATION DES FICHES DU 19 DÉCEMBRE 2026
+   Décocher « Publier » supprimait alors la fiche ; la recocher la recréait
+   vide. Les valeurs d'avant viennent de l'historique Firestore, copiées dans
+   fiches-19-decembre.json. Une fois les fiches rétablies, ce bloc et ce
+   fichier peuvent être supprimés.
+
+   Ne remplit que ce qui est vide ou retombé à sa valeur de départ : un prix
+   ou un texte ressaisi depuis est gardé.
+   ============================================================ */
+function champsARetablir(actuel, avant) {
+  const c = {};
+  if (!(Number(actuel.prix_vente) > 0)) c.prix_vente = avant.prix_vente;
+  ["description_client", "notice", "photo_url", "ruban"].forEach(k => {
+    if (!actuel[k] && avant[k]) c[k] = avant[k];
+  });
+  if (!actuel.capacite_jour && avant.capacite_jour) c.capacite_jour = avant.capacite_jour;
+  if (actuel.rayon === "Other" && avant.rayon !== "Other") c.rayon = avant.rayon;
+  if (actuel.abonnement !== false && avant.abonnement === false) c.abonnement = false;
+  if (actuel.mode_stock === "illimite" && avant.mode_stock === "limite") {
+    c.mode_stock = "limite";
+    c.stock = avant.stock;
+  }
+  return c;
+}
+
+async function proposerRestauration() {
+  const zone = $("restauration");
+  zone.innerHTML = "";
+  let copie;
+  try {
+    copie = await (await fetch("fiches-19-decembre.json")).json();
+  } catch (e) { return; }      // fichier retiré : plus rien à proposer
+
+  // Une fiche encore sans prix ou sans texte est à rétablir ; les autres
+  // champs suivent en même temps.
+  const lire = (id) => produits.find(p => p.id === id)?.enBase;
+  const abimees = Object.keys(copie.abimees).filter(id => {
+    const f = lire(id);
+    return f && (!(f.prix_vente > 0) || (!f.description_client && copie.abimees[id].description_client));
+  });
+  const disparues = Object.keys(copie.disparues).filter(id =>
+    produits.some(p => p.id === id) && !lire(id));
+  if (!abimees.length && !disparues.length) return;
+
+  const noms = (ids) => ids.map(id => produits.find(p => p.id === id).nom.trim()).join(", ");
+  const bloc = document.createElement("div");
+  bloc.className = "alerte";
+  const titre = document.createElement("b");
+  titre.textContent = "Des fiches ont été vidées. Leurs anciennes valeurs peuvent être remises.";
+  const texte = document.createElement("p");
+  texte.style.cssText = "margin:0 0 10px;white-space:pre-line";
+  texte.textContent =
+    (abimees.length ? "À compléter : " + noms(abimees) + ".\n" : "") +
+    (disparues.length ? "À remettre, masquées de la boutique : " + noms(disparues) + ".\n" : "") +
+    "Ce que vous avez déjà ressaisi est gardé.";
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Rétablir les fiches";
+  b.onclick = async () => {
+    b.disabled = true;
+    etat("Restauration…");
+    try {
+      for (const id of [...abimees, ...disparues]) {
+        const ref = doc(db, "boutique_produits", id);
+        // Relu sur le serveur juste avant d'écrire : la page peut dater.
+        await runTransaction(db, async (t) => {
+          const s = await t.get(ref);
+          if (copie.abimees[id] && s.exists())
+            t.set(ref, champsARetablir(s.data(), copie.abimees[id]), { merge: true });
+          else if (copie.disparues[id] && !s.exists())
+            t.set(ref, { ...copie.disparues[id], visible: false });
+        });
+      }
+      await chargerProduits();
+      etat("Fiches rétablies. Vérifiez les stocks : ils datent du 19 décembre.", "ok");
+    } catch (e) {
+      console.error(e);
+      b.disabled = false;
+      etat("La restauration s'est arrêtée. Vérifiez la connexion, puis recommencez.", "err");
+    }
+  };
+  bloc.append(titre, texte, b);
+  zone.appendChild(bloc);
 }
 
 /* ============================================================
@@ -1482,6 +1609,16 @@ $("btnEnregistrer").onclick = async () => {
     return;
   }
 
+  // Un produit en vente à 0 ₱ est toujours un oubli.
+  const sansPrix = produits.filter(p => p.publie && !(Number(p.prix) > 0) &&
+    Object.keys(champsModifies(p)).length);
+  if (sansPrix.length) {
+    ouvrir("produits");
+    etat("Rien n'est enregistré. Indiquez un prix pour : " +
+      sansPrix.map(p => p.nom.trim()).join(", ") + ".", "err");
+    return;
+  }
+
   $("btnEnregistrer").disabled = true;
   etat("Enregistrement…");
 
@@ -1558,38 +1695,17 @@ $("btnEnregistrer").onclick = async () => {
 
     // --- Produits ---
     for (const p of produits) {
-      const ref = doc(db, "boutique_produits", p.id);
-      if (p.publie) {
-        await setDoc(ref, {
-          code: p.id,
-          nom: p.nom,
-          categorie: p.categorie,
-          rayon: p.rayon,
-          // Libellé affiché sur la photo en vitrine. Vide = aucun ruban.
-          ruban: p.ruban || "",
-          prix_vente: Number(p.prix) || 0,
-          description_client: p.description.trim(),
-          photo_url: p.photo.trim(),
-          // Notice de mise en œuvre, lue par la vitrine et la confirmation.
-          notice: p.notice.trim(),
-          disponible: p.disponible,
-          abonnement: p.abonnement,
-          mode_stock: p.mode_stock,
-          stock: p.mode_stock === "limite" ? Number(p.stock) || 0 : null,
-          // Plafond de production par jour de cuisson. 0 = pas de limite.
-          capacite_jour: Number(p.capacite_jour) || 0,
-          // Vide = tous les jours ouverts. Trié pour rester lisible en base.
-          jours_dispo: [...(p.jours_dispo || [])].sort((a, b) => a - b),
-          visible: true
-        }, { merge: true });
-        /* merge:true par précaution : une fiche produit peut porter des
-           champs écrits ailleurs (stock décrémenté par les commandes,
-           réglages à venir) que cet écran ne connaît pas. Tous les champs
-           gérés ici sont écrits explicitement à chaque fois, donc le merge
-           ne masque aucune suppression volontaire. */
-      } else {
-        await deleteDoc(ref).catch(() => {});
-      }
+      // Jamais mis en vente et pas coché : rien à écrire.
+      if (!p.enBase && !p.publie) continue;
+      const modifies = champsModifies(p);
+      if (!Object.keys(modifies).length) continue;
+      await setDoc(doc(db, "boutique_produits", p.id), modifies, { merge: true });
+      p.enBase = champsFiche(p);
+      /* On n'écrit que les champs modifiés ici, et on ne supprime jamais.
+         Avant, chaque enregistrement réécrivait toutes les fiches et
+         supprimait celles qui étaient décochées : recochées, elles revenaient
+         à 0 ₱ et sans texte (19 décembre 2026). Un onglet ouvert depuis la
+         veille écrasait aussi les stocks décomptés entre-temps. */
     }
 
     const n = produits.filter(p => p.publie).length;

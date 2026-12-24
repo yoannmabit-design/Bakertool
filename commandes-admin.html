@@ -754,7 +754,7 @@ async function charger() {
           nom: v.nom || d.id,
           prix_vente: Number(v.prix_vente) || 0,
           rayon: rayonDe(v),
-          publie: v.publie !== false
+          publie: v.visible !== false
         };
       });
     } catch (e) { console.error(e); }
