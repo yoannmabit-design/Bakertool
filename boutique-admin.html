@@ -469,6 +469,18 @@
         </div>
       </div>
 
+      <!-- Interrupteur seulement : les codes eux-mêmes se gèrent dans leur onglet. -->
+      <div class="carte">
+        <h2>Codes promo</h2>
+        <p class="aide">Décoché, le champ « Promo code » n'apparaît plus et aucun code ne s'applique. Vos codes restent enregistrés dans l'onglet Codes promo, et les tarifs de groupe ne changent pas.</p>
+        <label class="bascule" style="margin-bottom:10px">
+          <input type="checkbox" id="codesCommandes"> Sur les commandes (vitrine et checkout)
+        </label>
+        <label class="bascule">
+          <input type="checkbox" id="codesAbonnements"> Sur les abonnements (Bread plan)
+        </label>
+      </div>
+
       <div class="carte">
         <h2>Abonnements</h2>
         <p class="aide">Le client choisit ses produits, une cadence et un nombre de livraisons. Chaque livraison est facturée au tarif abonné de l'option choisie, défini plus haut dans « Points de retrait et de livraison ».</p>
@@ -1066,6 +1078,12 @@ async function chargerParametres() {
   $("aboHebdo").checked     = (abo.cadences || ["hebdo", "quinzaine"]).includes("hebdo");
   $("aboQuinzaine").checked = (abo.cadences || ["hebdo", "quinzaine"]).includes("quinzaine");
 
+  // Réglage absent : mêmes valeurs que dans la boutique, désactivés sur les
+  // commandes et actifs sur les abonnements.
+  const codesActifs = d.codes_promo_actifs || {};
+  $("codesCommandes").checked   = codesActifs.commandes === true;
+  $("codesAbonnements").checked = codesActifs.abonnements !== false;
+
   const vac = d.vacances || {};
   $("vacancesActif").checked  = !!vac.actif;
   $("vacancesMessage").value  = vac.message || "";
@@ -1495,6 +1513,10 @@ $("btnEnregistrer").onclick = async () => {
           $("aboHebdo").checked ? "hebdo" : null,
           $("aboQuinzaine").checked ? "quinzaine" : null
         ].filter(Boolean)
+      },
+      codes_promo_actifs: {
+        commandes: $("codesCommandes").checked,
+        abonnements: $("codesAbonnements").checked
       },
       vacances: {
         actif: $("vacancesActif").checked,
