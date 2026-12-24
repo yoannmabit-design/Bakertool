@@ -513,7 +513,7 @@
 
       <div class="carte">
         <h2>Message d'accueil</h2>
-        <p class="aide">Affiché en haut de la boutique. Laissez vide pour n'afficher que le catalogue.</p>
+        <p class="aide">S'ouvre dans une fenêtre à la première visite du client, puis reste accessible par une ligne en haut de la boutique. La fenêtre revient quand vous changez le texte. Laissez vide pour ne rien afficher.</p>
         <textarea id="accueil" placeholder="Commandes prises jusqu'à 18h pour le lendemain matin."></textarea>
       </div>
 
@@ -1300,10 +1300,11 @@ function afficherProduits() {
             <span style="opacity:.7">(aucun coché = tous les jours ouverts)</span></label>
           <div class="jours p-jours"></div>
           <p class="aide" style="margin:6px 0 0">
-            Pour un produit qui n'est pas cuit tous les jours. Le client le voit
-            toujours en vitrine, avec la mention des jours possibles ; au moment
-            de choisir sa date, seules les dates compatibles avec son panier lui
-            sont proposées.
+            Le client choisit son jour en haut de la boutique : seuls les
+            produits de ce jour s'affichent. Un jour coché ici compte même si la
+            boutique est fermée ce jour-là (la galette, par exemple). Il faut
+            aussi un mode de retrait possible ce jour-là : dans Paramètres, un
+            mode sans aucun jour coché suit les jours des produits.
           </p>
         </div>
         <div class="grille" style="margin-top:12px">
