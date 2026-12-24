@@ -366,8 +366,8 @@
         <p class="aide">Ce que le client peut choisir au moment de commander.</p>
         <div class="grille">
           <div>
-            <label for="delai">Délai minimum de commande (heures)</label>
-            <input type="number" id="delai" min="0" step="1" value="24">
+            <label for="delai">Commande possible jusqu'à</label>
+            <select id="delai"></select>
           </div>
         </div>
         <div style="margin-top:16px">
@@ -1016,6 +1016,23 @@ async function chargerTout() {
   remplirVedette();
 }
 
+/* Heure limite de commande. La base garde un nombre d'heures
+   (delai_min_heures), que lisent la vitrine, le checkout et les abonnements.
+   Il se compte jusqu'à la fin du jour de livraison : 17 h la veille = 7 h
+   jusqu'à minuit + 24 h = 31. Personne ne doit avoir à faire ce calcul, l'écran
+   ne montre donc que l'heure. */
+function remplirHeureLimite(delai) {
+  const sel = $("delai");
+  sel.innerHTML = "";
+  for (let h = 12; h <= 23; h++) sel.add(new Option(h + " h la veille", 48 - h));
+  sel.add(new Option("minuit la veille", 24));
+  // Un ancien réglage hors de cette liste est gardé tel quel, jamais remplacé
+  // en silence au prochain enregistrement.
+  if (![...sel.options].some(o => Number(o.value) === Number(delai)))
+    sel.add(new Option("ancien réglage : " + delai + " heures", delai));
+  sel.value = String(delai);
+}
+
 async function chargerParametres() {
   let d = {};
   try {
@@ -1034,7 +1051,7 @@ async function chargerParametres() {
   options.forEach(o => ajouterOption(o));
   if (!options.length) ajouterOption();
 
-  $("delai").value    = d.delai_min_heures ?? 24;
+  remplirHeureLimite(d.delai_min_heures ?? 24);
   $("whatsapp").value = d.whatsapp || "";
   $("viber").value     = d.viber || "";
   $("email").value     = d.email || "";
