@@ -344,38 +344,13 @@
           <input type="checkbox" id="vedetteActif"> Afficher sur la boutique
         </label>
         <p class="etat" id="vedetteEtat" role="status" style="margin:0 0 14px"></p>
-        <div class="grille">
-          <div>
-            <label for="vedetteProduit">Produit</label>
-            <select id="vedetteProduit"></select>
-          </div>
-          <div>
-            <label for="vedetteGenre">Type d'annonce</label>
-            <!-- La valeur est le texte lu par le client, d'où l'anglais. -->
-            <select id="vedetteGenre">
-              <option value="NEW">Nouveauté — « NEW »</option>
-              <option value="Limited time">Durée limitée — « Limited time »</option>
-              <option value="Pre-order">Précommande — « Pre-order »</option>
-              <option value="Featured">À l'honneur — « Featured »</option>
-            </select>
-          </div>
-          <div>
-            <label for="vedetteDebut">Afficher à partir du <span style="opacity:.7">(facultatif)</span></label>
-            <input type="date" id="vedetteDebut">
-          </div>
-          <div>
-            <label for="vedetteFin">Jusqu'au, inclus <span style="opacity:.7">(facultatif)</span></label>
-            <input type="date" id="vedetteFin">
-          </div>
-        </div>
-        <div style="margin-top:14px">
-          <label for="vedetteTexte">Texte, en anglais <span style="opacity:.7">(vide = description du produit)</span></label>
-          <textarea id="vedetteTexte" placeholder="I only bake it in January. Ready for delivery from January 6."></textarea>
-        </div>
-        <p class="aide" style="margin:10px 0 0">
+        <div id="listeAnnonces"></div>
+        <button class="mineur" type="button" id="btnAnnonceSuite">+ Programmer la suite</button>
+        <p class="aide" style="margin:12px 0 0">
+          Chaque annonce prend la place de la précédente à sa date de début.
           Pour une durée limitée ou une précommande, la date de fin est montrée
-          au client (« Until… », « Order by… »). Passé cette date, l'annonce
-          disparaît seule, mais le produit reste en vente dans son rayon.
+          au client (« Until… », « Order by… »). Après la dernière annonce,
+          l'encadré disparaît seul, mais le produit reste en vente dans son rayon.
         </p>
       </div>
 
@@ -1081,11 +1056,11 @@ async function chargerParametres() {
 
   const ved = d.mise_en_avant || {};
   $("vedetteActif").checked = !!ved.actif;
-  $("vedetteGenre").value   = ved.genre || "NEW";
-  $("vedetteDebut").value   = ved.debut || "";
-  $("vedetteFin").value     = ved.fin || "";
-  $("vedetteTexte").value   = ved.texte || "";
-  vedetteCode = ved.produit || "";   // la liste se remplit après les produits
+  // Avant les annonces à la suite, il n'y en avait qu'une, rangée directement
+  // dans mise_en_avant : on la reprend comme première de la liste.
+  const { actif, annonces: suite, ...seule } = ved;
+  annonces = Array.isArray(suite) ? suite.map(a => ({ ...a }))
+           : seule.produit ? [seule] : [];
 
   const pay = d.paiement || {};
   const g = pay.gcash  || { nom: pay.gcash_nom, numero: pay.gcash_numero };
@@ -1466,7 +1441,7 @@ $("btnEnregistrer").onclick = async () => {
   const refus = erreurVedette();
   if (refus) {
     ouvrir("params");
-    deplierPour($("vedetteProduit")).scrollIntoView({ block: "start" });
+    deplierPour($("listeAnnonces")).scrollIntoView({ block: "start" });
     etat("Rien n'est enregistré. " + refus, "err");
     return;
   }
@@ -1508,15 +1483,11 @@ $("btnEnregistrer").onclick = async () => {
         message: $("vacancesMessage").value.trim(),
         image: $("vacancesImage").value.trim()
       },
-      // Produit affiché en grand en haut de la vitrine. Dates « 2026-12-25 »,
+      // Annonces en haut de la vitrine, dans l'ordre où elles se suivent. Dates « 2026-12-25 »,
       // jours de Manille, vides = pas de borne.
       mise_en_avant: {
         actif: $("vedetteActif").checked,
-        produit: vedetteCode,
-        genre: $("vedetteGenre").value,
-        texte: $("vedetteTexte").value.trim(),
-        debut: $("vedetteDebut").value,
-        fin: $("vedetteFin").value
+        annonces: annonces.map(a => ({ ...a, texte: (a.texte || "").trim() }))
       },
       paiement: {
         gcash: {
@@ -1595,56 +1566,152 @@ $("btnEnregistrer").onclick = async () => {
 /* ============================================================
    8 a. PRODUIT À L'HONNEUR
    ============================================================ */
-// Retenu à part de la liste déroulante : elle est redessinée à chaque retour
-// sur l'onglet, le choix ne doit pas se perdre.
-let vedetteCode = "";
+// Annonces dans l'ordre où elles se suivent :
+// [{ produit, genre, texte, debut, fin }]. Les champs du formulaire écrivent
+// directement dedans ; rien ne part avant le bouton Enregistrer.
+let annonces = [];
+
+// Valeur = texte lu par le client, d'où l'anglais.
+const GENRES = [
+  ["NEW", "Nouveauté — « NEW »"],
+  ["Limited time", "Durée limitée — « Limited time »"],
+  ["Pre-order", "Précommande — « Pre-order »"],
+  ["Featured", "À l'honneur — « Featured »"]
+];
+
+const dateFr = (x) => x.split("-").reverse().join("/");
+
+function lendemain(date) {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
 
 function remplirVedette() {
-  const sel = $("vedetteProduit");
-  sel.innerHTML = '<option value="">Choisir un produit…</option>';
-  produits.filter(p => p.publie)
-    .sort((a, b) => a.nom.localeCompare(b.nom))
-    .forEach(p => sel.add(new Option(p.nom, p.id)));
-  // Produit choisi puis retiré de la vente : on le montre tel quel plutôt que
-  // de vider le choix en silence.
-  if (vedetteCode && !produits.some(p => p.publie && p.id === vedetteCode))
-    sel.add(new Option(vedetteCode + " (plus en vente)", vedetteCode));
-  sel.value = vedetteCode;
+  // Toujours au moins une annonce à remplir.
+  if (!annonces.length) annonces = [{ produit: "", genre: "NEW", texte: "", debut: "", fin: "" }];
+  const zone = $("listeAnnonces");
+  zone.innerHTML = "";
+
+  annonces.forEach((a, i) => {
+    const bloc = document.createElement("div");
+    bloc.className = "cadre";
+    // Des label qui entourent leur champ : pas d'identifiant à numéroter.
+    bloc.innerHTML = `
+      <p style="margin:0 0 2px;font-weight:600">${i ? "Puis" : "Annonce"}</p>
+      <p class="etat a-etat" style="margin:0 0 10px"></p>
+      <div class="grille">
+        <label>Produit <select class="a-produit"></select></label>
+        <label>Type d'annonce <select class="a-genre"></select></label>
+        <label>${i ? "À partir du" : "À partir du (facultatif)"}
+          <input type="date" class="a-debut"></label>
+        <label>Jusqu'au, inclus (facultatif)
+          <input type="date" class="a-fin"></label>
+      </div>
+      <label style="margin-top:12px">Texte, en anglais (vide = description du produit)
+        <textarea class="a-texte" placeholder="I only bake it in January. Ready for delivery from January 6."></textarea></label>
+      ${annonces.length > 1 ? '<button type="button" class="retirer" style="margin-top:8px">Retirer</button>' : ""}`;
+
+    const selProduit = bloc.querySelector(".a-produit");
+    selProduit.add(new Option("Choisir un produit…", ""));
+    produits.filter(p => p.publie)
+      .sort((x, y) => x.nom.localeCompare(y.nom))
+      .forEach(p => selProduit.add(new Option(p.nom, p.id)));
+    // Produit choisi puis retiré de la vente : on le montre tel quel plutôt
+    // que de vider le choix en silence.
+    if (a.produit && !produits.some(p => p.publie && p.id === a.produit))
+      selProduit.add(new Option(a.produit + " (plus en vente)", a.produit));
+    GENRES.forEach(([valeur, nom]) =>
+      bloc.querySelector(".a-genre").add(new Option(nom, valeur)));
+
+    ["produit", "genre", "debut", "fin", "texte"].forEach(champ => {
+      const e = bloc.querySelector(".a-" + champ);
+      e.value = a[champ] || "";
+      e.oninput = () => { a[champ] = e.value; majEtatVedette(); };
+    });
+
+    const retirer = bloc.querySelector(".retirer");
+    if (retirer) retirer.onclick = () => { annonces.splice(i, 1); remplirVedette(); };
+    zone.appendChild(bloc);
+  });
   majEtatVedette();
+}
+
+/* La suite reprend le même produit et démarre le lendemain de la fin : le cas
+   courant est un produit qui passe de la précommande à la durée limitée. Tout
+   reste modifiable, y compris le produit. Le texte, lui, repart de zéro : celui
+   d'une précommande serait faux une fois le produit disponible. */
+$("btnAnnonceSuite").onclick = () => {
+  const avant = annonces[annonces.length - 1];
+  annonces.push({
+    produit: avant.produit,
+    genre: avant.genre === "Pre-order" ? "Limited time" : "Featured",
+    texte: "",
+    debut: avant.fin ? lendemain(avant.fin) : "",
+    fin: ""
+  });
+  remplirVedette();
+  $("listeAnnonces").lastElementChild.scrollIntoView({ block: "center" });
+};
+
+// Ce qui empêche l'annonce n° i d'être enregistrée, ou "".
+function erreurAnnonce(i) {
+  const a = annonces[i], avant = annonces[i - 1];
+  if (!a.produit) return "Choisissez un produit.";
+  if (avant && !a.debut) return "Indiquez à partir de quand elle prend le relais.";
+  if (a.debut && a.fin && a.fin < a.debut) return "La date de fin est avant le début.";
+  if (avant && avant.debut && a.debut <= avant.debut)
+    return "Elle doit commencer après le début de la précédente.";
+  // Sans ce contrôle, le client lirait « Order by January 10 » sur une annonce
+  // remplacée dès le 5.
+  if (avant && avant.fin && a.debut <= avant.fin)
+    return "La précédente court jusqu'au " + dateFr(avant.fin) + " : commencez après.";
+  return "";
 }
 
 function erreurVedette() {
   if (!$("vedetteActif").checked) return "";
-  if (!vedetteCode) return "Produit à l'honneur : choisissez un produit.";
-  const d = $("vedetteDebut").value, f = $("vedetteFin").value;
-  if (d && f && f < d) return "Produit à l'honneur : la date de fin est avant le début.";
-  return "";
+  const i = annonces.findIndex((a, n) => erreurAnnonce(n));
+  return i < 0 ? "" : "Produit à l'honneur, annonce " + (i + 1) + " : " + erreurAnnonce(i);
 }
 
-// Dit ce que le client verra. Mêmes règles que produitVedette() dans
-// index.html de la boutique : si l'une change, changer l'autre.
+// Dit, pour chaque annonce, ce que le client verra. Mêmes règles que
+// annonceDuJour() et produitVedette() dans index.html de la boutique : si
+// l'une change, changer l'autre.
 function majEtatVedette() {
-  const e = $("vedetteEtat");
-  const dire = (texte, type = "") => { e.textContent = texte; e.className = "etat " + type; };
-  if (!$("vedetteActif").checked) return dire("Rien n'est affiché.");
-  const erreur = erreurVedette();
-  if (erreur) return dire(erreur, "err");
-  const p = produits.find(x => x.id === vedetteCode);
-  if (!p || !p.publie) return dire("Masqué : ce produit n'est plus en vente.", "err");
-  if (!p.disponible || (p.mode_stock === "limite" && !(Number(p.stock) > 0)))
-    return dire("Masqué : ce produit est épuisé ou indisponible.", "err");
-  if ($("vacancesActif").checked) return dire("Masqué : la boutique est fermée (mode vacances).", "err");
+  const actif = $("vedetteActif").checked;
+  const general = $("vedetteEtat");
+  const ferme = $("vacancesActif").checked;
+  general.textContent = !actif ? "Rien n'est affiché."
+    : ferme ? "Masqué : la boutique est fermée (mode vacances)." : "";
+  general.className = "etat " + (actif && ferme ? "err" : "");
+
   const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila",
     year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const d = $("vedetteDebut").value, f = $("vedetteFin").value;
-  const fr = (x) => x.split("-").reverse().join("/");
-  if (f && jour > f) return dire("Terminé depuis le " + fr(f) + ".", "err");
-  if (d && jour < d) return dire("Programmé : visible à partir du " + fr(d) + ".", "ok");
-  dire("Visible" + (f ? " jusqu'au " + fr(f) + " inclus" : "") + ", une fois enregistré.", "ok");
+  // La dernière dont le début est atteint est celle du jour.
+  const courante = annonces.filter(a => !a.debut || a.debut <= jour).pop();
+
+  annonces.forEach((a, i) => {
+    const e = $("listeAnnonces").children[i]?.querySelector(".a-etat");
+    if (!e) return;
+    const dire = (texte, type = "") => { e.textContent = texte; e.className = "etat a-etat " + type; };
+    if (!actif) return dire("");
+    const erreur = erreurAnnonce(i);
+    if (erreur) return dire(erreur, "err");
+    const p = produits.find(x => x.id === a.produit);
+    if (!p || !p.publie) return dire("Masquée : ce produit n'est plus en vente.", "err");
+    if (a.debut && jour < a.debut) return dire("Programmée : à partir du " + dateFr(a.debut) + ".", "ok");
+    if (a !== courante || (a.fin && jour > a.fin)) return dire("Terminée.");
+    if (!p.disponible || (p.mode_stock === "limite" && !(Number(p.stock) > 0)))
+      return dire("Masquée : ce produit est épuisé ou indisponible.", "err");
+    if (ferme) return dire("");
+    const suivante = annonces[i + 1];
+    dire("Visible" + (a.fin ? " jusqu'au " + dateFr(a.fin) + " inclus"
+      : suivante && suivante.debut ? " jusqu'à la suivante" : "") + ", une fois enregistré.", "ok");
+  });
 }
 
-$("vedetteProduit").onchange = (e) => { vedetteCode = e.target.value; majEtatVedette(); };
-["vedetteActif", "vedetteDebut", "vedetteFin", "vacancesActif"].forEach(id =>
+["vedetteActif", "vacancesActif"].forEach(id =>
   $(id).addEventListener("change", majEtatVedette));
 
 /* ============================================================
