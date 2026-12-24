@@ -92,8 +92,7 @@ C'est ici que se passe le travail quotidien de suivi de production.
 - **`mode_stock`** : "Illimité" pour le pain (pas de stock, capacité de production uniquement) ; "Limité" pour tout ce qui a un stock réel (croissants, viennoiseries). Le champ "Stock" n'apparaît que pour les produits en mode limité.
 - **Menu du marché** (en haut des paramètres) : la page ouverte par le QR code et la puce NFC du stand. Avant chaque marché, décochez ce que vous n'avez pas apporté : le produit reste affiché, grisé, avec « Not today ». Chaque case s'enregistre aussitôt. Vous pouvez y ajouter des produits vendus au stand seulement (nom et description en anglais).
 - **Produit à l'honneur** (dans les paramètres) : affiche un produit en grand en haut de la boutique (nouveauté, durée limitée, précommande). Choisissez le produit, le type d'annonce, un texte en anglais et, si besoin, des dates, puis « Enregistrer ». « Programmer la suite » ajoute une annonce qui prendra le relais à sa date de début, par exemple une précommande qui passe en durée limitée. L'annonce disparaît seule après la date de fin, ou si le produit est épuisé ; le produit, lui, reste en vente dans son rayon.
-- **Codes promo** (carte dans les paramètres) : active ou désactive le champ de saisie, séparément sur les commandes et sur les abonnements.
-- Codes promo (onglet) : création, portée par rayon, dates de validité, limite d'usage par client (automatique, pas besoin d'y penser).
+- **Codes promo** (carte dans les paramètres) : accepter ou non les codes, sur les commandes et sur les abonnements ; liste des codes ; création (portée par rayon, dates, limite d'usage par client). Tout s'y enregistre aussitôt.
 
 ### Abonnements
 

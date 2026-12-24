@@ -64,6 +64,7 @@
   .carte.repliee > h2[role="button"]::before{transform:rotate(0deg)}
   .carte > .carte-corps{padding-top:6px}
   .carte > .carte-corps[hidden]{display:none}
+  .carte h3.sous-titre{margin:22px 0 10px;font-size:16.5px}
   .plis{display:flex;justify-content:flex-end;margin:-14px 0 16px}
   @media (prefers-reduced-motion:no-preference){
     .carte > h2[role="button"]::before{transition:transform .15s}
@@ -266,7 +267,6 @@
     <div class="onglets" role="tablist">
       <button role="tab" id="ongletParams" aria-selected="true">Paramètres</button>
       <button role="tab" id="ongletProduits" aria-selected="false">Produits en vente</button>
-      <button role="tab" id="ongletCodes" aria-selected="false">Codes promo</button>
     </div>
 
     <div class="plis">
@@ -469,16 +469,126 @@
         </div>
       </div>
 
-      <!-- Interrupteur seulement : les codes eux-mêmes se gèrent dans leur onglet. -->
+      <!-- Tout ce qui touche aux codes promo est ici. Rien dans cette carte ne
+           passe par le bouton Enregistrer du bas : chaque geste s'écrit seul. -->
       <div class="carte">
         <h2>Codes promo</h2>
-        <p class="aide">Décoché, le champ « Promo code » n'apparaît plus et aucun code ne s'applique. Vos codes restent enregistrés dans l'onglet Codes promo, et les tarifs de groupe ne changent pas.</p>
+        <p class="aide">Dans cette carte, tout s'enregistre aussitôt, sans le bouton du bas de page.</p>
+
+        <h3 class="sous-titre">Accepter les codes</h3>
         <label class="bascule" style="margin-bottom:10px">
           <input type="checkbox" id="codesCommandes"> Sur les commandes (vitrine et checkout)
         </label>
         <label class="bascule">
           <input type="checkbox" id="codesAbonnements"> Sur les abonnements (Bread plan)
         </label>
+        <p class="etat" id="etatCodesActifs" role="status" style="margin:8px 0 0"></p>
+        <p class="aide" style="margin:6px 0 0">Décoché, le champ « Promo code » n'apparaît plus et aucun code ne s'applique, même actif. Les codes ci-dessous restent enregistrés et les tarifs de groupe ne changent pas.</p>
+
+        <h3 class="sous-titre">Codes existants</h3>
+        <p class="aide" style="margin-bottom:10px">Un code inactif est refusé au client sans être supprimé.</p>
+        <div id="listeCodes"><div class="vide">Chargement…</div></div>
+
+        <details class="par-rayon" id="formuleCode" style="margin:14px 0 0">
+          <summary id="titreFormule">Nouveau code promo</summary>
+          <p class="aide" style="margin:10px 0 14px">La remise porte sur le sous-total des produits, jamais sur la livraison.</p>
+          <div class="grille">
+            <div>
+              <label for="cpCode">Code saisi par le client</label>
+              <input type="text" id="cpCode" placeholder="BIENVENUE10" autocomplete="off"
+                     style="text-transform:uppercase;font-family:ui-monospace,monospace">
+            </div>
+            <div>
+              <label for="cpType">Type de remise</label>
+              <select id="cpType">
+                <option value="pourcentage">Pourcentage du sous-total</option>
+                <option value="montant">Montant fixe (₱)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cpValeur"><span id="cpValeurLabel">Valeur (%)</span></label>
+              <input type="number" id="cpValeur" min="0" step="1" value="10">
+            </div>
+            <div>
+              <label for="cpLimite">Usages par client <span style="opacity:.7">(vide = sans limite)</span></label>
+              <input type="number" id="cpLimite" min="1" step="1" value="1"
+                     placeholder="sans limite">
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label for="cpLibelle">Libellé interne <span style="opacity:.7">(jamais montré au client)</span></label>
+            <input type="text" id="cpLibelle" placeholder="Ouverture — clients du marché de Legazpi">
+          </div>
+
+          <div style="margin-top:14px">
+            <label>Rayons concernés <span style="opacity:.7">(aucun coché = tout le panier)</span></label>
+            <div class="jours" id="cpRayons"></div>
+          </div>
+
+          <div class="ligne" style="margin-top:14px">
+            <div>
+              <label for="cpDebut">Valable à partir du <span style="opacity:.7">(vide = tout de suite)</span></label>
+              <input type="date" id="cpDebut">
+            </div>
+            <div>
+              <label for="cpFin">Jusqu'au <span style="opacity:.7">(vide = sans fin)</span></label>
+              <input type="date" id="cpFin">
+            </div>
+          </div>
+
+          <label class="bascule" style="margin-top:14px">
+            <input type="checkbox" id="cpActif" checked> Code actif
+          </label>
+
+          <label class="bascule" style="margin-top:10px">
+            <input type="checkbox" id="cpPremiereSeule">
+            Sur un abonnement, réservé à la première livraison
+          </label>
+
+          <label style="display:flex;align-items:center;gap:8px;margin-top:9px">
+            <input type="checkbox" id="cpAbonnementSeul">
+            Réservé aux abonnements (refusé sur une commande simple)
+          </label>
+
+          <p class="aide" style="margin:14px 0 0">
+            Sans cette case, un code utilisé sur un abonnement s'applique à
+            toutes les livraisons du plan. Un code à 15 % sur huit livraisons
+            coûte donc huit fois : à cocher pour un geste ponctuel, à laisser
+            décoché pour un tarif durable lié à une population.
+          </p>
+
+          <p class="aide" style="margin:14px 0 0">
+            La remise ne portera que sur les produits des rayons cochés. Un montant
+            fixe plus élevé que la part concernée est ramené à cette part : la
+            réduction ne déborde jamais sur le reste du panier.
+          </p>
+
+          <p class="aide" style="margin:10px 0 0">
+            Usages par client : laissé vide, le code peut être réutilisé autant
+            de fois que le client le souhaite. « 1 » est le réglage habituel —
+            un geste d'accueil ne se donne qu'une fois. Le décompte porte sur
+            les commandes réellement passées : une commande annulée ne consomme
+            rien, et un abonnement ne compte que pour un usage même s'il produit
+            huit livraisons.
+          </p>
+
+          <p class="aide" style="margin:10px 0 0">
+            Les deux bornes sont incluses : un code s'arrêtant le 20 reste valable
+            toute la journée du 20. Un code hors de ses dates est refusé au client
+            sans qu'il soit besoin de le désactiver.
+          </p>
+
+          <div class="ligne" style="margin:18px 0 0">
+            <div style="flex:0 0 auto">
+              <button class="action" id="btnCodeEnregistrer">Enregistrer ce code</button>
+            </div>
+            <div style="flex:0 0 auto">
+              <button class="mineur" id="btnCodeAnnuler" hidden>Annuler la modification</button>
+            </div>
+            <span class="etat" id="etatCode" style="margin-left:8px"></span>
+          </div>
+        </details>
       </div>
 
       <div class="carte">
@@ -568,122 +678,6 @@
       </div>
     </section>
 
-    <!-- ---------- CODES PROMO ---------- -->
-    <section id="vueCodes" hidden>
-
-      <div class="carte">
-        <h2 id="titreFormule">Nouveau code promo</h2>
-        <p class="aide">
-          Le code est enregistré seul, immédiatement : le bouton « Enregistrer » du bas de page
-          ne concerne que les paramètres et les produits. La remise porte sur le sous-total des
-          produits, jamais sur la livraison.
-        </p>
-
-        <div class="grille">
-          <div>
-            <label for="cpCode">Code saisi par le client</label>
-            <input type="text" id="cpCode" placeholder="BIENVENUE10" autocomplete="off"
-                   style="text-transform:uppercase;font-family:ui-monospace,monospace">
-          </div>
-          <div>
-            <label for="cpType">Type de remise</label>
-            <select id="cpType">
-              <option value="pourcentage">Pourcentage du sous-total</option>
-              <option value="montant">Montant fixe (₱)</option>
-            </select>
-          </div>
-          <div>
-            <label for="cpValeur"><span id="cpValeurLabel">Valeur (%)</span></label>
-            <input type="number" id="cpValeur" min="0" step="1" value="10">
-          </div>
-          <div>
-            <label for="cpLimite">Usages par client <span style="opacity:.7">(vide = sans limite)</span></label>
-            <input type="number" id="cpLimite" min="1" step="1" value="1"
-                   placeholder="sans limite">
-          </div>
-        </div>
-
-        <div style="margin-top:12px">
-          <label for="cpLibelle">Libellé interne <span style="opacity:.7">(jamais montré au client)</span></label>
-          <input type="text" id="cpLibelle" placeholder="Ouverture — clients du marché de Legazpi">
-        </div>
-
-        <div style="margin-top:14px">
-          <label>Rayons concernés <span style="opacity:.7">(aucun coché = tout le panier)</span></label>
-          <div class="jours" id="cpRayons"></div>
-        </div>
-
-        <div class="ligne" style="margin-top:14px">
-          <div>
-            <label for="cpDebut">Valable à partir du <span style="opacity:.7">(vide = tout de suite)</span></label>
-            <input type="date" id="cpDebut">
-          </div>
-          <div>
-            <label for="cpFin">Jusqu'au <span style="opacity:.7">(vide = sans fin)</span></label>
-            <input type="date" id="cpFin">
-          </div>
-        </div>
-
-        <label class="bascule" style="margin-top:14px">
-          <input type="checkbox" id="cpActif" checked> Code actif
-        </label>
-
-        <label class="bascule" style="margin-top:10px">
-          <input type="checkbox" id="cpPremiereSeule">
-          Sur un abonnement, réservé à la première livraison
-        </label>
-
-        <label style="display:flex;align-items:center;gap:8px;margin-top:9px">
-          <input type="checkbox" id="cpAbonnementSeul">
-          Réservé aux abonnements (refusé sur une commande simple)
-        </label>
-
-        <p class="aide" style="margin:14px 0 0">
-          Sans cette case, un code utilisé sur un abonnement s'applique à
-          toutes les livraisons du plan. Un code à 15 % sur huit livraisons
-          coûte donc huit fois : à cocher pour un geste ponctuel, à laisser
-          décoché pour un tarif durable lié à une population.
-        </p>
-
-        <p class="aide" style="margin:14px 0 0">
-          La remise ne portera que sur les produits des rayons cochés. Un montant
-          fixe plus élevé que la part concernée est ramené à cette part : la
-          réduction ne déborde jamais sur le reste du panier.
-        </p>
-
-        <p class="aide" style="margin:10px 0 0">
-          Usages par client : laissé vide, le code peut être réutilisé autant
-          de fois que le client le souhaite. « 1 » est le réglage habituel —
-          un geste d'accueil ne se donne qu'une fois. Le décompte porte sur
-          les commandes réellement passées : une commande annulée ne consomme
-          rien, et un abonnement ne compte que pour un usage même s'il produit
-          huit livraisons.
-        </p>
-
-        <p class="aide" style="margin:10px 0 0">
-          Les deux bornes sont incluses : un code s'arrêtant le 20 reste valable
-          toute la journée du 20. Un code hors de ses dates est refusé au client
-          sans qu'il soit besoin de le désactiver.
-        </p>
-
-        <div class="ligne" style="margin:18px 0 0">
-          <div style="flex:0 0 auto">
-            <button class="action" id="btnCodeEnregistrer">Enregistrer ce code</button>
-          </div>
-          <div style="flex:0 0 auto">
-            <button class="mineur" id="btnCodeAnnuler" hidden>Annuler la modification</button>
-          </div>
-          <span class="etat" id="etatCode" style="margin-left:8px"></span>
-        </div>
-      </div>
-
-      <div class="carte">
-        <h2>Codes existants</h2>
-        <p class="aide">Un code inactif est refusé au client sans être supprimé.</p>
-        <div id="listeCodes"><div class="vide">Chargement…</div></div>
-      </div>
-
-    </section>
   </main>
 
   <div class="barre" id="barreEnregistrer">
@@ -800,15 +794,13 @@ onAuthStateChanged(auth, async (user) => {
    3. ONGLETS
    ============================================================ */
 function ouvrir(onglet) {
-  const vues = { params: "vueParams", produits: "vueProduits", codes: "vueCodes" };
-  const onglets = { params: "ongletParams", produits: "ongletProduits", codes: "ongletCodes" };
+  const vues = { params: "vueParams", produits: "vueProduits" };
+  const onglets = { params: "ongletParams", produits: "ongletProduits" };
   Object.keys(vues).forEach(cle => {
     const actif = (cle === onglet);
     $(onglets[cle]).setAttribute("aria-selected", actif);
     $(vues[cle]).hidden = !actif;
   });
-  // Les codes promo s'enregistrent un par un : la barre du bas n'a pas de sens ici.
-  $("barreEnregistrer").hidden = (onglet === "codes");
   // Un produit publié ou changé de rayon dans l'autre onglet doit apparaître
   // dans la carte du marché sans recharger la page.
   if (onglet === "params") { afficherMarche(); remplirVedette(); }
@@ -816,7 +808,6 @@ function ouvrir(onglet) {
 }
 $("ongletParams").onclick   = () => ouvrir("params");
 $("ongletProduits").onclick = () => ouvrir("produits");
-$("ongletCodes").onclick    = () => { ouvrir("codes"); chargerCodes(); };
 
 /* ============================================================
    4. POINTS DE RETRAIT ET DE LIVRAISON
@@ -1021,6 +1012,7 @@ JOURS.forEach((j, i) => {
    6. CHARGEMENT
    ============================================================ */
 async function chargerTout() {
+  chargerCodes();   // carte Codes promo, sans faire attendre le reste
   await Promise.all([chargerParametres(), chargerProduits()]);
   // La carte du marché a besoin des deux : la liste des produits et l'état
   // enregistré du stand. Le produit à l'honneur aussi.
@@ -1562,10 +1554,6 @@ $("btnEnregistrer").onclick = async () => {
           $("aboHebdo").checked ? "hebdo" : null,
           $("aboQuinzaine").checked ? "quinzaine" : null
         ].filter(Boolean)
-      },
-      codes_promo_actifs: {
-        commandes: $("codesCommandes").checked,
-        abonnements: $("codesAbonnements").checked
       },
       vacances: {
         actif: $("vacancesActif").checked,
@@ -2228,10 +2216,37 @@ function modifierCode(c) {
   majTypeCode();
   etatCode("Modification en cours.");
   // Le formulaire peut être replié : on l'ouvre avant d'y envoyer le curseur.
-  const carte = deplierPour($("cpCode"));
-  if (carte) carte.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("formuleCode").open = true;
+  $("formuleCode").scrollIntoView({ block: "start", behavior: "smooth" });
   $("cpLibelle").focus();
 }
+
+/* Accepter ou non les codes, sur les commandes et sur les abonnements :
+   parametres/boutique → codes_promo_actifs, lu par la vitrine, le checkout et
+   la page Bread plan. Seule la case touchée est écrite. */
+function brancherCodesActifs(id, champ, nom) {
+  $(id).onchange = async (e) => {
+    const actif = e.target.checked;
+    const dire = (texte, type) => {
+      $("etatCodesActifs").textContent = texte;
+      $("etatCodesActifs").className = "etat " + type;
+    };
+    e.target.disabled = true;
+    try {
+      await setDoc(doc(db, "parametres", "boutique"),
+        { codes_promo_actifs: { [champ]: actif } }, { merge: true });
+      dire("Codes " + (actif ? "acceptés" : "désactivés") + " sur les " + nom + ".", "ok");
+    } catch (err) {
+      console.error(err);
+      e.target.checked = !actif;   // la case revient à ce qui est en base
+      dire("Pas enregistré. Vérifiez la connexion.", "err");
+    } finally {
+      e.target.disabled = false;
+    }
+  };
+}
+brancherCodesActifs("codesCommandes", "commandes", "commandes");
+brancherCodesActifs("codesAbonnements", "abonnements", "abonnements");
 
 async function chargerCodes() {
   try {
